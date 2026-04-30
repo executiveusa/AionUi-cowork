@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  # AionUi Backend API
+  aionui-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aionui-backend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_EXPIRY: 24h
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:25808}
+      DATABASE_TYPE: ${DATABASE_TYPE:-postgresql}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://aionui:aionui_pass@postgres:5432/aionui}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      GROQ_API_KEY: ${GROQ_API_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    networks:
+      - aionui-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: aionui-postgres
+    environment:
+      POSTGRES_DB: aionui
+      POSTGRES_USER: aionui
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-aionui_pass}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    networks:
+      - aionui-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aionui -d aionui"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional: Redis for caching/sessions
+  redis:
+    image: redis:7-alpine
+    container_name: aionui-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    networks:
+      - aionui-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  aionui-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:

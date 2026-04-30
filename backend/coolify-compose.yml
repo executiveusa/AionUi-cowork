@@ -1,0 +1,59 @@
+# Coolify Compose Configuration
+# Deploy with: coolify deploy
+
+version: '3.8'
+
+services:
+  aionui-backend:
+    image: ${REGISTRY}/aionui-backend:${VERSION:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aionui-backend
+    environment:
+      NODE_ENV: production
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: ${SERVER_PORT:-3000}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRY: ${JWT_EXPIRY:-24h}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      DATABASE_TYPE: postgresql
+      DATABASE_URL: ${DATABASE_URL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      GROQ_API_KEY: ${GROQ_API_KEY}
+    labels:
+      coolify.autoRemove: 'true'
+      coolify.pullRequest: 'true'
+      coolify.deployment: 'docker'
+    ports:
+      - '${SERVER_PORT:-3000}:3000'
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: aionui-postgres-prod
+    environment:
+      POSTGRES_DB: aionui
+      POSTGRES_USER: ${DB_USER:-aionui}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    labels:
+      coolify.autoRemove: 'false'
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-aionui}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
