@@ -132,21 +132,61 @@ const AssistantManagement: React.FC<AssistantManagementProps> = ({ message }) =>
       // 从配置中读取已存储的助手（包含内置助手和用户自定义助手）
       // Read stored assistants from config (includes builtin and user-defined)
       const allAgents: AcpBackendConfig[] = (await ConfigStorage.get('acp.customAgents')) || [];
+      console.log('[v0] Loaded agents from ConfigStorage:', allAgents);
 
       // 过滤出助手（isPreset 为 true 的助手）
       // Filter assistants (agents with isPreset = true)
       const presetAssistants = allAgents.filter((agent) => agent.isPreset);
+      console.log('[v0] Filtered preset assistants:', presetAssistants);
 
       setAssistants(presetAssistants);
       setActiveAssistantId((prev) => prev || presetAssistants[0]?.id || null);
     } catch (error) {
       console.error('Failed to load assistant presets:', error);
+      console.log('[v0] Error loading assistants:', error);
     }
   }, []);
 
+  const reinitializeAgents = useCallback(async () => {
+    try {
+      console.log('[v0] Reinitializing agents...');
+      // Trigger main process to reinitialize agent storage
+      if (ipcBridge.application?.reinitStorage) {
+        await ipcBridge.application.reinitStorage.invoke?.();
+      }
+      // Reload after a small delay
+      setTimeout(() => void loadAssistants(), 500);
+      message.success('Agents reinitialized');
+    } catch (error) {
+      console.error('[v0] Failed to reinitialize:', error);
+      message.warning('Reinitialize failed, trying to reload...');
+      void loadAssistants();
+    }
+  }, [loadAssistants, message]);
+
   useEffect(() => {
+    console.log('[v0] AssistantManagement component mounted, loading assistants...');
     void loadAssistants();
   }, [loadAssistants]);
+
+  // Add effect to check storage and trigger agent detection if needed
+  useEffect(() => {
+    const checkAndInitialize = async () => {
+      try {
+        const agents = (await ConfigStorage.get('acp.customAgents')) || [];
+        console.log('[v0] Direct storage check - agents count:', agents.length);
+        if (agents.length === 0) {
+          console.log('[v0] No agents found, attempting to trigger agent detection');
+          await refreshAgentDetection();
+        }
+      } catch (error) {
+        console.error('[v0] Error in checkAndInitialize:', error);
+      }
+    };
+    
+    const timer = setTimeout(() => void checkAndInitialize(), 1000);
+    return () => clearTimeout(timer);
+  }, [refreshAgentDetection]);
 
   const activeAssistant = assistants.find((assistant) => assistant.id === activeAssistantId) || null;
 
@@ -460,7 +500,13 @@ const AssistantManagement: React.FC<AssistantManagementProps> = ({ message }) =>
                 ))}
               </div>
             ) : (
-              <div className='text-center text-t-secondary py-12px'>{t('settings.assistantsEmpty', { defaultValue: 'No assistants configured.' })}</div>
+              <div className='text-center text-t-secondary py-16px'>
+                <div className='mb-8px'>{t('settings.assistantsEmpty', { defaultValue: 'No assistants configured.' })}</div>
+                <div className='text-12px mb-12px text-t-tertiary'>[{assistants.length} assistants loaded]</div>
+                <Button type='primary' size='small' onClick={() => void reinitializeAgents()} className='rounded-[100px]'>
+                  Reload Agents
+                </Button>
+              </div>
             )}
           </div>
         </div>
